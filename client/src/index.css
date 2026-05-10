@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, sans-serif;
+  background: #134520;
+  color: #fff;
+  min-height: 100dvh;
+  overflow: hidden;
+  /* Mobile: remove 300ms tap delay, prevent pull-to-refresh / overscroll bounce */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Card face */
+.card-red  { color: #dc2626; }
+.card-black { color: #111; }
