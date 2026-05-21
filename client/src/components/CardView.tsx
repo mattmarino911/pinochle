@@ -35,7 +35,9 @@ export function CardView({ card, selected, legal, onClick, small, isMeld, isNew,
     ? 'border-yellow-300 ring-2 ring-yellow-200 animate-pulse shadow-md shadow-yellow-300/40'
     : 'border-gray-200 shadow-md shadow-black/20';
 
-  const liftClass = selected ? '-translate-y-3' : (isMeld || isNew) ? '-translate-y-1' : '';
+  // Fan containers (GameScreen / PassPanel) handle lift for `selected` via animated top/y.
+  // Only lift here for meld/new states (grid context, not fan).
+  const liftClass = (isMeld || isNew) ? '-translate-y-1' : '';
 
   return (
     <motion.button

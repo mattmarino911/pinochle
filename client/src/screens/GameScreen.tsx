@@ -4,6 +4,7 @@ import { socket } from '../socket';
 import type { Card, Seat, ScopedGameView } from '../types';
 import { suitSymbol, suitColor, relPos } from '../types';
 import { seatTeam } from '../utils';
+import { scoreMeldCards } from '../scoreMeld';
 import ScoreBar from '../components/ScoreBar';
 import BidPanel from '../components/BidPanel';
 import TrumpPanel from '../components/TrumpPanel';
@@ -44,6 +45,7 @@ export default function GameScreen({ view, onLeave }: Props) {
   const [selectedCard, setSelectedCard] = useState<number | null>(null);
   const [meldSelectedIds, setMeldSelectedIds] = useState<Set<number>>(new Set());
   const [handModalDismissed, setHandModalDismissed] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   // Trick display state machine:
   //  'playing'  — cards being played this trick (currentPlays)
@@ -69,6 +71,10 @@ export default function GameScreen({ view, onLeave }: Props) {
   // Double-pinochle announcement
   const [dpName, setDpName] = useState<string | null>(null);
   const dpTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  // Easter egg: exactly 3 players meld exactly 6 points → The Great Satan
+  const [showGreatSatan, setShowGreatSatan] = useState(false);
+  const greatSatanFiredRef = useRef(false);
 
   const mySeat = view.mySeat as Seat;
 
@@ -145,22 +151,57 @@ export default function GameScreen({ view, onLeave }: Props) {
     }
   }, [view.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Easter egg: exactly 3 players with exactly 6 meld points → The Great Satan
+  useEffect(() => {
+    if (!view.meldBySeat || greatSatanFiredRef.current) return;
+    const sixers = view.meldBySeat.filter(m => m.total === 6).length;
+    if (sixers === 3) {
+      greatSatanFiredRef.current = true;
+      setShowGreatSatan(true);
+      setTimeout(() => setShowGreatSatan(false), 6000);
+    }
+  }, [view.meldBySeat]);
+
+  // Reset easter egg flag each hand so it can fire again next hand
+  useEffect(() => {
+    greatSatanFiredRef.current = false;
+    setShowGreatSatan(false);
+  }, [view.handNumber]);
+
   // ── Game over ────────────────────────────────────────────────────────────
   if (view.phase === 'game_complete') {
     const myTeam = seatTeam(mySeat);
     const won = view.winnerTeam === myTeam;
+    const isEightNines = view.winReason === 'all_eight_nines';
+
+    // Find which seat triggered the all-8-nines win
+    const eightNinesSeat = isEightNines
+      ? ([0, 1, 2, 3] as const).find(s => view.meldBySeat?.[s]?.allEightNines)
+      : undefined;
+    const eightNinesName = eightNinesSeat != null
+      ? (view.seats[eightNinesSeat]?.name ?? `Seat ${eightNinesSeat}`)
+      : null;
+
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-6 px-4">
+      <div className="flex flex-col items-center justify-center h-full gap-6 px-4" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        {isEightNines && (
+          <div className="bg-yellow-400/20 border border-yellow-400/50 rounded-2xl px-6 py-4 text-center">
+            <p className="text-yellow-300 font-black text-2xl leading-tight">🎱 All Eight 9s!</p>
+            <p className="text-yellow-200/80 text-sm mt-1">{eightNinesName} had every 9 in the deck</p>
+          </div>
+        )}
         <div className="text-center">
           <p className="text-6xl mb-4">{won ? '🎉' : '😞'}</p>
           <h1 className="text-3xl font-bold text-white">{won ? 'You Win!' : 'You Lose'}</h1>
-          <p className="text-white/60 mt-1">
-            {view.scores[myTeam]} — {view.scores[myTeam === 0 ? 1 : 0]}
-          </p>
+          {!isEightNines && (
+            <p className="text-white/60 mt-1">
+              {view.scores[myTeam]} — {view.scores[myTeam === 0 ? 1 : 0]}
+            </p>
+          )}
         </div>
         <button
           onClick={onLeave}
-          className="px-8 py-3 bg-white text-green-900 font-semibold rounded-xl hover:bg-green-50"
+          className="px-8 py-3 bg-white text-green-900 font-semibold rounded-xl active:scale-95 transition-transform"
         >
           New Game
         </button>
@@ -252,7 +293,10 @@ export default function GameScreen({ view, onLeave }: Props) {
     const declaredCards = (view.meldDisplayCards ?? [[], [], [], []])[seat];
     const inMeld = view.phase === 'meld';
     const isDealer = seat === view.dealerSeat;
-    const isUnder = seat === ((view.dealerSeat + 1) % 4);
+    const isUnder = seat === ((view.dealerSeat + 3) % 4);
+    const bidAction = (view.phase === 'bidding' && view.bidState && !view.bidState.complete)
+      ? view.bidState.bidsBySeat[seat]
+      : null;
 
     const isVertical = orientation === 'left' || orientation === 'right';
     const CARD_W = 48, CARD_H = 72, OVERLAP = 12;
@@ -280,6 +324,13 @@ export default function GameScreen({ view, onLeave }: Props) {
               {[0, 150, 300].map(delay => (
                 <span key={delay} className="w-1 h-1 rounded-full bg-yellow-300 animate-bounce" style={{ animationDelay: `${delay}ms` }} />
               ))}
+            </span>
+          )}
+          {bidAction !== null && bidAction !== undefined && (
+            <span className={`text-xs font-bold px-1 py-0.5 rounded leading-none ${
+              bidAction === 'pass' ? 'text-white/35' : 'text-yellow-300 bg-yellow-400/15'
+            }`}>
+              {bidAction === 'pass' ? 'Pass' : bidAction}
             </span>
           )}
           {isBidder && view.trumpSuit && (
@@ -493,32 +544,40 @@ export default function GameScreen({ view, onLeave }: Props) {
         </div>
 
         {/* Declare button or confirmed badge + face-up meld cards */}
-        {myMeldDeclared ? (
-          <div className="flex flex-col items-center gap-2">
-            <div className="flex items-center gap-2 px-4 py-1.5 bg-green-800/60 rounded-xl">
-              <span className="text-green-300 font-semibold text-sm">Meld laid down</span>
-              <span className="text-xs bg-yellow-400 text-yellow-900 font-bold px-2 py-0.5 rounded">
-                {myMeldTotal} pts
-              </span>
+        {/* Live score from currently selected cards */}
+        {(() => {
+          const selectedCards = sorted.filter(c => meldSelectedIds.has(c.id));
+          const liveScore = view.trumpSuit
+            ? scoreMeldCards(selectedCards, view.trumpSuit)
+            : 0;
+
+          return myMeldDeclared ? (
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2 px-4 py-1.5 bg-green-800/60 rounded-xl">
+                <span className="text-green-300 font-semibold text-sm">Meld laid down</span>
+                <span className="text-xs bg-yellow-400 text-yellow-900 font-bold px-2 py-0.5 rounded">
+                  {myMeldTotal} pts
+                </span>
+              </div>
+              {/* Face-up meld cards — same as opponent display */}
+              <div className="flex flex-wrap gap-0.5 justify-center max-w-xs">
+                {(view.meldDisplayCards?.[mySeat] ?? []).length > 0
+                  ? (view.meldDisplayCards![mySeat]).map(c => renderSmallCard(c))
+                  : <span className="text-white/30 text-xs">no meld</span>
+                }
+              </div>
             </div>
-            {/* Face-up meld cards — same as opponent display */}
-            <div className="flex flex-wrap gap-0.5 justify-center max-w-xs">
-              {(view.meldDisplayCards?.[mySeat] ?? []).length > 0
-                ? (view.meldDisplayCards![mySeat]).map(c => renderSmallCard(c))
-                : <span className="text-white/30 text-xs">no meld</span>
-              }
+          ) : (
+            <div className="flex flex-col items-center gap-1">
+              <button
+                onClick={declareMeld}
+                className="px-8 py-3 bg-yellow-400 text-yellow-900 font-bold text-base rounded-xl hover:bg-yellow-300 active:scale-95 transition-transform shadow-lg shadow-yellow-900/30"
+              >
+                Lay Down Meld{liveScore > 0 ? ` (${liveScore} pts)` : ''}
+              </button>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-1">
-            <button
-              onClick={declareMeld}
-              className="px-8 py-3 bg-yellow-400 text-yellow-900 font-bold text-base rounded-xl hover:bg-yellow-300 active:scale-95 transition-transform shadow-lg shadow-yellow-900/30"
-            >
-              Lay Down Meld ({meldSelectedIds.size})
-            </button>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Hand — two rows of 6 small cards; every card fully visible for easy meld selection */}
         <div className="flex flex-col gap-1 items-center">
@@ -558,19 +617,24 @@ export default function GameScreen({ view, onLeave }: Props) {
     const totalW  = n > 1 ? CARD_W + spread * (n - 1) : CARD_W;
 
     return (
-      // pt-3 leaves room above so the selected-card lift doesn't clip
-      <div className="pt-3 flex justify-center w-full">
+      // pt-6 leaves room above so the selected-card lift doesn't clip
+      <div className="pt-6 flex justify-center w-full">
         <div className="relative" style={{ width: totalW, height: CARD_H }}>
-          {sorted.map((card, i) => (
+          {sorted.map((card, i) => {
+            const isSelected = selectedCard === card.id;
+            return (
             <motion.div
               key={card.id}
               className="absolute"
-              style={{ left: i * spread, top: 0, zIndex: selectedCard === card.id ? 50 : i + 1 }}
+              style={{ left: i * spread, zIndex: isSelected ? 50 : i + 1 }}
               initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              animate={{
+                opacity: 1,
+                y: isDealing ? 0 : isSelected ? -22 : 0,
+              }}
               transition={{
                 delay: isDealing ? i * 0.055 : 0,
-                duration: isDealing ? 0.22 : 0.12,
+                duration: isDealing ? 0.22 : 0.15,
                 ease: 'easeOut',
               }}
             >
@@ -584,7 +648,8 @@ export default function GameScreen({ view, onLeave }: Props) {
                 } : undefined}
               />
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       </div>
     );
@@ -598,7 +663,7 @@ export default function GameScreen({ view, onLeave }: Props) {
 
   return (
     <div className="flex flex-col h-dvh" style={safeStyle}>
-      <ScoreBar view={view} />
+      <ScoreBar view={view} onLeaveRequest={() => setShowLeaveConfirm(true)} />
 
       <div className="relative flex-1 flex flex-col overflow-hidden">
         {/* Shuffle screen between hands */}
@@ -626,6 +691,44 @@ export default function GameScreen({ view, onLeave }: Props) {
           )}
         </AnimatePresence>
 
+        {/* Leave-game confirmation */}
+        <AnimatePresence>
+          {showLeaveConfirm && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.93, opacity: 0, y: 12 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.93, opacity: 0, y: 12 }}
+                transition={{ duration: 0.15 }}
+                className="bg-gray-900 rounded-2xl p-6 mx-4 w-full max-w-xs text-center shadow-2xl border border-white/10"
+              >
+                <p className="text-white font-bold text-lg mb-1">Leave game?</p>
+                <p className="text-white/50 text-sm mb-5">A bot will fill your seat until you rejoin.</p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setShowLeaveConfirm(false)}
+                    className="flex-1 py-3 rounded-xl bg-white/10 text-white font-semibold active:bg-white/20 transition-colors"
+                  >
+                    Stay
+                  </button>
+                  <button
+                    onClick={onLeave}
+                    className="flex-1 py-3 rounded-xl bg-red-600 text-white font-semibold active:bg-red-700 transition-colors"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Double pinochle announcement */}
         <AnimatePresence>
           {dpName && (
@@ -642,6 +745,38 @@ export default function GameScreen({ view, onLeave }: Props) {
                 </p>
                 <p className="text-yellow-400/70 text-sm mt-1 font-semibold">Double Pinochle 🃏🃏</p>
               </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Easter egg: The Great Satan */}
+        <AnimatePresence>
+          {showGreatSatan && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.4 }}
+              className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 cursor-pointer"
+              onClick={() => setShowGreatSatan(false)}
+            >
+              <motion.img
+                src="/great-satan.jpg"
+                alt="The Great Satan"
+                initial={{ scale: 0.85, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.85, opacity: 0 }}
+                transition={{ duration: 0.35 }}
+                className="w-72 max-w-xs rounded-2xl shadow-2xl"
+              />
+              <motion.p
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3 }}
+                className="text-white/50 text-xs mt-4"
+              >
+                Tap to dismiss
+              </motion.p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -691,17 +826,25 @@ export default function GameScreen({ view, onLeave }: Props) {
               </AnimatePresence>
             )}
 
-            {/* My dealer / under badge */}
-            {(mySeat === view.dealerSeat || mySeat === ((view.dealerSeat + 1) % 4)) && (
-              <div className="flex gap-1.5 items-center">
-                {mySeat === view.dealerSeat && (
-                  <span className="text-xs bg-white/20 text-white font-bold px-1.5 py-0.5 rounded leading-none">D</span>
-                )}
-                {mySeat === ((view.dealerSeat + 1) % 4) && (
-                  <span className="text-xs bg-orange-500/80 text-white font-bold px-1.5 py-0.5 rounded leading-none">Under</span>
-                )}
-              </div>
-            )}
+            {/* My dealer / under badge + my bid action during bidding */}
+            <div className="flex gap-1.5 items-center">
+              {mySeat === view.dealerSeat && (
+                <span className="text-xs bg-white/20 text-white font-bold px-1.5 py-0.5 rounded leading-none">D</span>
+              )}
+              {mySeat === ((view.dealerSeat + 3) % 4) && (
+                <span className="text-xs bg-orange-500/80 text-white font-bold px-1.5 py-0.5 rounded leading-none">Under</span>
+              )}
+              {view.phase === 'bidding' && view.bidState && !view.bidState.complete &&
+                view.bidState.bidsBySeat[mySeat] !== null && (
+                <span className={`text-xs font-bold px-1.5 py-0.5 rounded leading-none ${
+                  view.bidState.bidsBySeat[mySeat] === 'pass'
+                    ? 'text-white/40'
+                    : 'text-yellow-300 bg-yellow-400/15'
+                }`}>
+                  {view.bidState.bidsBySeat[mySeat] === 'pass' ? 'Pass' : view.bidState.bidsBySeat[mySeat]}
+                </span>
+              )}
+            </div>
             {renderMyHand()}
             {myTurn && selectedCard && (
               <p className="text-yellow-300 text-xs animate-pulse">Tap card again to play</p>

@@ -3,6 +3,7 @@ import { suitSymbol } from '../types';
 
 interface Props {
   view: ScopedGameView;
+  onLeaveRequest?: () => void;
 }
 
 function ProgressBar({ score, color }: { score: number; color: string }) {
@@ -17,7 +18,7 @@ function ProgressBar({ score, color }: { score: number; color: string }) {
   );
 }
 
-export default function ScoreBar({ view }: Props) {
+export default function ScoreBar({ view, onLeaveRequest }: Props) {
   const myTeam = view.mySeat % 2 as 0 | 1;
   const oppTeam = myTeam === 0 ? 1 : 0;
 
@@ -28,7 +29,7 @@ export default function ScoreBar({ view }: Props) {
   const themScore = view.scores[oppTeam];
 
   return (
-    <div className="flex items-center gap-2 px-3 py-2 bg-black/40 text-white text-xs border-b border-white/5">
+    <div className="flex items-center gap-2 px-3 py-2 bg-black/40 text-white text-xs border-b border-white/5 relative">
       {/* Us score + bar */}
       <div className="flex flex-col w-16">
         <div className="flex items-baseline gap-1">
@@ -68,6 +69,17 @@ export default function ScoreBar({ view }: Props) {
         </div>
         <ProgressBar score={themScore} color="bg-red-400" />
       </div>
+
+      {/* Leave button — top-right corner, unobtrusive */}
+      {onLeaveRequest && (
+        <button
+          onClick={onLeaveRequest}
+          className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 text-white/50 flex items-center justify-center text-sm active:bg-white/20 transition-colors"
+          aria-label="Leave game"
+        >
+          ✕
+        </button>
+      )}
     </div>
   );
 }

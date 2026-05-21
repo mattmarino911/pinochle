@@ -1,4 +1,4 @@
-import { BidState, PinochleError, Seat, leftOf } from './types.js';
+import { BidState, PinochleError, Seat } from './types.js';
 
 export const MIN_BID = 25;
 
@@ -7,19 +7,21 @@ export const MIN_BID = 25;
 // MIN_BID if everyone else passes, and they always bid last.
 // Bidding starts with the second player counterclockwise from the dealer.
 export function initBidState(dealerSeat: Seat): BidState {
-  const firstBidder = leftOf(leftOf(dealerSeat)); // dealer+2 (mod 4)
+  const firstBidder = ((dealerSeat + 2) % 4) as Seat; // seat directly across from dealer
   return {
     currentBid: 0,
     highBidderSeat: null,
     passed: [false, false, false, false],
     currentTurn: firstBidder,
     complete: false,
+    bidsBySeat: [null, null, null, null],
   };
 }
 
-// The "under" seat: left of dealer, forced to bid if all others pass.
+// The "under" seat: one seat CLOCKWISE from the dealer (top→right→bottom→left on screen).
+// Forced to bid at least MIN_BID if all others pass; bidding always ends with them.
 export function underSeat(dealerSeat: Seat): Seat {
-  return leftOf(dealerSeat);
+  return ((dealerSeat + 3) % 4) as Seat;
 }
 
 // Place a bid. amount must be > currentBid and >= MIN_BID.
@@ -30,18 +32,22 @@ export function placeBid(state: BidState, seat: Seat, amount: number): BidState 
     throw new PinochleError(`Bid must be higher than current bid of ${state.currentBid}`);
   }
 
-  const next = advanceTurn({ ...state, currentBid: amount, highBidderSeat: seat });
-  return next;
+  const bidsBySeat = [...state.bidsBySeat] as BidState['bidsBySeat'];
+  bidsBySeat[seat] = amount;
+  return advanceTurn({ ...state, currentBid: amount, highBidderSeat: seat, bidsBySeat });
 }
 
 // Pass the bid for a seat. Once passed, a player cannot re-enter.
 export function passBid(state: BidState, seat: Seat): BidState {
   validateTurn(state, seat);
 
-  const passed: [boolean, boolean, boolean, boolean] = [...state.passed] as [boolean, boolean, boolean, boolean];
+  const passed = [...state.passed] as BidState['passed'];
   passed[seat] = true;
 
-  return advanceTurn({ ...state, passed });
+  const bidsBySeat = [...state.bidsBySeat] as BidState['bidsBySeat'];
+  bidsBySeat[seat] = 'pass';
+
+  return advanceTurn({ ...state, passed, bidsBySeat });
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
@@ -73,10 +79,10 @@ function advanceTurn(state: BidState): BidState {
     return { ...state, complete: true };
   }
 
-  // Advance to next non-passed seat clockwise
-  let next = leftOf(state.currentTurn);
+  // Advance clockwise (top→right→bottom→left on screen) so the under seat is always last to act
+  let next = ((state.currentTurn + 3) % 4) as Seat;
   while (state.passed[next]) {
-    next = leftOf(next);
+    next = ((next + 3) % 4) as Seat;
   }
 
   return { ...state, currentTurn: next };

@@ -14,7 +14,7 @@ export default function BidPanel({ bidState, mySeat, dealerSeat }: Props) {
   const [amount, setAmount] = useState(minBid);
 
   // Under player = left of dealer; they're forced to at least 25 if others pass
-  const underPlayer = ((dealerSeat + 1) % 4) as Seat;
+  const underPlayer = ((dealerSeat + 3) % 4) as Seat;
   const iAmUnder = mySeat === underPlayer;
 
   // Forced: all other seats passed, no bids yet — under player must bid MIN_BID
@@ -65,17 +65,17 @@ export default function BidPanel({ bidState, mySeat, dealerSeat }: Props) {
       </div>
       <div className="flex gap-3">
         <button
-          onClick={doBid}
-          className="px-6 py-3 bg-white text-green-900 font-semibold rounded-lg text-base active:scale-95 transition-transform"
-        >
-          Bid {amount}
-        </button>
-        <button
           onClick={doPass}
           disabled={isForced || iAmUnder}
           className="px-6 py-3 bg-white/20 text-white rounded-lg text-base active:scale-95 transition-transform disabled:opacity-30 disabled:cursor-not-allowed"
         >
           Pass
+        </button>
+        <button
+          onClick={doBid}
+          className="px-6 py-3 bg-white text-green-900 font-semibold rounded-lg text-base active:scale-95 transition-transform"
+        >
+          Bid {amount}
         </button>
       </div>
       {bidState.currentBid > 0 && (

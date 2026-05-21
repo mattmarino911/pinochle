@@ -68,6 +68,7 @@ export function buildScopedView(room: Room, forSeat: Seat): ScopedGameView {
     trickState,
     handHistory: gs.handHistory,
     winnerTeam: gs.winnerTeam,
+    winReason: gs.winReason,
     winningScore: room.winningScore,
   };
 }

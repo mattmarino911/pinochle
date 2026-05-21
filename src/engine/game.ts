@@ -1,11 +1,11 @@
 import {
   Card, GameState, Hand, HandResult, HandState, PinochleError,
-  PlayerInfo, Seat, Suit, TeamId, leftOf, seatTeam,
+  PlayerInfo, Seat, Suit, TeamId, seatTeam,
 } from './types.js';
 import { createDeck, dealHands, makePrng, shuffle } from './deck.js';
 import { MIN_BID, initBidState, passBid, placeBid } from './bid.js';
 import { initPassState, partnerSendCards, winnerReturnCards } from './pass.js';
-import { scoreMeldBySeat } from './meld.js';
+import { scoreMeldBySeat, hasAllEightNines } from './meld.js';
 import { initTrickState, isTrickPlayComplete, playCard, tricksByTeam } from './trick.js';
 import { detectWinner, scoreHand } from './scoring.js';
 
@@ -27,6 +27,7 @@ export function createGame(
     currentHand: dealNewHand(1, dealerSeat, seed),
     handHistory: [],
     winnerTeam: null,
+    winReason: null,
   };
 }
 
@@ -107,16 +108,25 @@ export function actionWinnerReturn(
     cardIds,
   );
 
-  // Transition directly to meld phase — score meld immediately
+  // Score meld immediately after the pass exchange
   const trump = hand.trumpSuit!;
   const meldBySeat = scoreMeldBySeat(hands, trump);
-  const newHand: HandState = {
-    ...hand,
-    hands,
-    passState,
-    meldBySeat,
-    trickState: null,
-  };
+  const newHand: HandState = { ...hand, hands, passState, meldBySeat, trickState: null };
+
+  // House rule: a player holding all eight 9s wins the game for their team instantly
+  for (let s = 0 as Seat; s < 4; s++) {
+    if (hasAllEightNines(hands[s as Seat])) {
+      const winnerTeam = seatTeam(s as Seat);
+      return {
+        ...state,
+        phase: 'game_complete',
+        currentHand: newHand,   // keep the hand visible so the UI can show the meld
+        winnerTeam,
+        winReason: 'all_eight_nines',
+      };
+    }
+  }
+
   return { ...state, phase: 'meld', currentHand: newHand };
 }
 
@@ -210,6 +220,7 @@ function finalizeHand(state: GameState): GameState {
       currentHand: null,
       handHistory: [...state.handHistory, result],
       winnerTeam,
+      winReason: 'score',
     };
   }
 
@@ -225,7 +236,8 @@ function finalizeHand(state: GameState): GameState {
 // Advance to the next hand (called after players have seen the hand_complete summary).
 export function actionNextHand(state: GameState, seed?: number): GameState {
   requirePhase(state, 'hand_complete');
-  const nextDealer = leftOf(state.dealerSeat);
+  // Dealer rotates one seat clockwise (top→right→bottom→left on screen)
+  const nextDealer = ((state.dealerSeat + 3) % 4) as Seat;
   const nextHandNumber = state.handNumber + 1;
   return {
     ...state,

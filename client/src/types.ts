@@ -31,6 +31,8 @@ export interface MeldBreakdown {
   queensAround: number;
   jacksAround: number;
   pinochle: number;
+  nineOfTrump: number;
+  allEightNines: boolean;
   total: number;
 }
 
@@ -62,6 +64,7 @@ export interface BidStateView {
   passed: [boolean, boolean, boolean, boolean];
   currentTurn: Seat;
   complete: boolean;
+  bidsBySeat: [number | 'pass' | null, number | 'pass' | null, number | 'pass' | null, number | 'pass' | null];
 }
 
 export type GamePhase =
@@ -108,6 +111,7 @@ export interface ScopedGameView {
   trickState: PublicTrickState | null;
   handHistory: HandResult[];
   winnerTeam: TeamId | null;
+  winReason: 'score' | 'all_eight_nines' | null;
   winningScore: number;
 }
 

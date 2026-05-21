@@ -42,6 +42,8 @@ export interface BidState {
   passed: [boolean, boolean, boolean, boolean];
   currentTurn: Seat;
   complete: boolean;
+  // Each seat's last action: null = hasn't acted, number = their current bid, 'pass' = passed
+  bidsBySeat: [number | 'pass' | null, number | 'pass' | null, number | 'pass' | null, number | 'pass' | null];
 }
 
 // ─── Pass ─────────────────────────────────────────────────────────────────────
@@ -66,6 +68,7 @@ export interface MeldBreakdown {
   jacksAround: number;  // 0 or 4
   pinochle: number;     // 0 = none, 4 = single (Q♠ + J♦), 40 = double (both Q♠ + both J♦)
   nineOfTrump: number;  // 1 per 9 of trump (dix)
+  allEightNines: boolean; // true if player holds all eight 9s — automatic team win
   total: number;
 }
 
@@ -148,6 +151,7 @@ export interface GameState {
   currentHand: HandState | null;
   handHistory: HandResult[];
   winnerTeam: TeamId | null;
+  winReason: 'score' | 'all_eight_nines' | null;
 }
 
 // ─── Errors ───────────────────────────────────────────────────────────────────

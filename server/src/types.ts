@@ -117,6 +117,7 @@ export interface ScopedGameView {
     passed: [boolean, boolean, boolean, boolean];
     currentTurn: Seat;
     complete: boolean;
+    bidsBySeat: [number | 'pass' | null, number | 'pass' | null, number | 'pass' | null, number | 'pass' | null];
   } | null;
   trumpSuit: Suit | null;
   passPhase: PassPhase | null;  // what pass step we're on
@@ -127,5 +128,6 @@ export interface ScopedGameView {
   trickState: PublicTrickState | null;
   handHistory: HandResult[];
   winnerTeam: TeamId | null;
+  winReason: 'score' | 'all_eight_nines' | null;
   winningScore: number;
 }

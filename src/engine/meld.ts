@@ -14,6 +14,7 @@ export function scoreMeld(hand: Hand, trump: Suit): MeldBreakdown {
   const jacksAround = scoreAround(counts, 'J', 4);
   const pinochle = scorePinochle(counts);
   const nineOfTrump = count(counts, trump, '9'); // 1 pt per 9 of trump (dix)
+  const allEightNines = hasAllEightNines(hand);   // house rule: instant win
 
   const total =
     run + royalMarriage + marriages +
@@ -23,9 +24,15 @@ export function scoreMeld(hand: Hand, trump: Suit): MeldBreakdown {
   return {
     run, royalMarriage, marriages,
     acesAround, kingsAround, queensAround, jacksAround,
-    pinochle, nineOfTrump,
+    pinochle, nineOfTrump, allEightNines,
     total,
   };
+}
+
+// Returns true if the hand contains both copies of the 9 in every suit —
+// i.e. all eight 9s in the deck. House rule: this is an automatic team win.
+export function hasAllEightNines(hand: Hand): boolean {
+  return SUITS.every(suit => hand.filter(c => c.suit === suit && c.rank === '9').length >= 2);
 }
 
 export function scoreMeldBySeat(
